@@ -60,6 +60,51 @@ struct AppSettingsTests {
         #expect(HotkeyShortcut.defaultStartPause.displayString == "⌃⌥Space")
         #expect(HotkeyShortcut.defaultTakeBreak.displayString == "⌃⌥B")
         #expect(HotkeyShortcut.defaultEndSession.displayString == "⌃⌥E")
+        #expect(HotkeyShortcut.defaultTogglePanel.displayString == "⌃⌥P")
+    }
+
+    @Test func menuBarVisibilityDetectsOffScreenAndNotchClipping() {
+        let notchedScreen = MenuBarScreenMetrics(
+            frame: MenuBarRect(minX: 0, minY: 0, width: 1470, height: 956),
+            auxiliaryTopRight: MenuBarRect(minX: 825, minY: 923, width: 645, height: 33),
+            menuBarThickness: 33
+        )
+
+        // Placed cleanly in top-right menu bar next to other icons
+        #expect(
+            MenuBarVisibility.evaluate(
+                statusItemEnabled: true,
+                windowFrame: MenuBarRect(minX: 900, minY: 929, width: 34, height: 22),
+                screens: [notchedScreen]
+            ) == .visible
+        )
+
+        // Blocked/hidden off-screen by macOS 26 ControlCenter
+        #expect(
+            MenuBarVisibility.evaluate(
+                statusItemEnabled: true,
+                windowFrame: MenuBarRect(minX: 0, minY: -6, width: 34, height: 22),
+                screens: [notchedScreen]
+            ) == .hiddenOffScreen
+        )
+
+        // Squeezed left of the auxiliary top-right area (behind the notch)
+        #expect(
+            MenuBarVisibility.evaluate(
+                statusItemEnabled: true,
+                windowFrame: MenuBarRect(minX: 760, minY: 929, width: 50, height: 22),
+                screens: [notchedScreen]
+            ) == .clippedByNotch
+        )
+
+        // Unplaced / disabled
+        #expect(
+            MenuBarVisibility.evaluate(
+                statusItemEnabled: false,
+                windowFrame: MenuBarRect(minX: 900, minY: 929, width: 34, height: 22),
+                screens: [notchedScreen]
+            ) == .hiddenOffScreen
+        )
     }
 }
 

@@ -258,12 +258,12 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("7. Ready for Your First Session")
                 .font(.headline)
-            Text("Look for Holt's icon in the top-right menu bar next to the clock. You can also press ⌃⌥Space anywhere to start or pause.")
+            Text("Click Holt's floating mini-timer anywhere on screen (or its menu bar icon if allowed under System Settings → Menu Bar) to open the quick panel. Press \(model.settings.startPauseHotkey.displayString) to start/pause or \(model.settings.togglePanelHotkey.displayString) for the panel.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
 
             VStack(alignment: .leading, spacing: 8) {
-                Label("Menu bar icon opens the quick panel", systemImage: "scope")
+                Label("Floating pill (auto-enabled if menu bar is hidden) or menu bar icon", systemImage: "scope")
                 Label("Stretch the jelly to pick any session length", systemImage: "hand.draw")
                 Label("Holt remembers tasks, skips, and distractions locally", systemImage: "lock.shield")
             }

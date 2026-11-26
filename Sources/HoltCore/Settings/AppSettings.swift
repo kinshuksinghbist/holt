@@ -26,6 +26,20 @@ public enum YouTubePolicy: String, Codable, Sendable, CaseIterable {
     }
 }
 
+public enum FloatingTimerMode: String, Codable, Sendable, CaseIterable {
+    case automatic = "automatic"
+    case always = "always"
+    case off = "off"
+
+    public var title: String {
+        switch self {
+        case .automatic: "Auto (when menu bar hidden)"
+        case .always: "Always show"
+        case .off: "Off"
+        }
+    }
+}
+
 public enum ReminderCadence: String, Codable, Sendable, CaseIterable {
     case hourly, varied
 
@@ -47,6 +61,7 @@ public struct HotkeyShortcut: Codable, Equatable, Sendable {
     public static let defaultStartPause = HotkeyShortcut(keyCode: 49, modifiers: controlMask | optionMask) // ⌃⌥Space
     public static let defaultTakeBreak = HotkeyShortcut(keyCode: 11, modifiers: controlMask | optionMask)  // ⌃⌥B
     public static let defaultEndSession = HotkeyShortcut(keyCode: 14, modifiers: controlMask | optionMask) // ⌃⌥E
+    public static let defaultTogglePanel = HotkeyShortcut(keyCode: 35, modifiers: controlMask | optionMask) // ⌃⌥P
 
     public var keyCode: UInt32
     public var modifiers: UInt32
@@ -148,6 +163,9 @@ public struct AppSettings: Equatable, Sendable {
     public var startPauseHotkey: HotkeyShortcut = .defaultStartPause
     public var breakHotkey: HotkeyShortcut = .defaultTakeBreak
     public var endHotkey: HotkeyShortcut = .defaultEndSession
+    public var togglePanelHotkey: HotkeyShortcut = .defaultTogglePanel
+    public var floatingTimerMode: FloatingTimerMode = .automatic
+    public var showMenuBarTimer = true
 
     // Tracking (M3)
     public var trackApps = true
@@ -240,7 +258,8 @@ extension AppSettings: Codable {
         case nudgeWorkingTooLong, workingTooLongMinutes
         case playSounds, soundVolume, soundChoice, customSoundPath
         case showNotifications, jellyHaptics
-        case hotkeysEnabled, startPauseHotkey, breakHotkey, endHotkey
+        case hotkeysEnabled, startPauseHotkey, breakHotkey, endHotkey, togglePanelHotkey
+        case floatingTimerMode, showMenuBarTimer
         case trackApps, trackWindowTitles, trackBrowsers, trackYouTube, youtubePolicy
         case retentionDays, chromeExtensionId
         case enableScreenUnderstanding, screenIntervalMinutes, screenExclusions
@@ -276,6 +295,9 @@ extension AppSettings: Codable {
         startPauseHotkey = try c.decodeIfPresent(HotkeyShortcut.self, forKey: .startPauseHotkey) ?? d.startPauseHotkey
         breakHotkey = try c.decodeIfPresent(HotkeyShortcut.self, forKey: .breakHotkey) ?? d.breakHotkey
         endHotkey = try c.decodeIfPresent(HotkeyShortcut.self, forKey: .endHotkey) ?? d.endHotkey
+        togglePanelHotkey = try c.decodeIfPresent(HotkeyShortcut.self, forKey: .togglePanelHotkey) ?? d.togglePanelHotkey
+        floatingTimerMode = try c.decodeIfPresent(FloatingTimerMode.self, forKey: .floatingTimerMode) ?? d.floatingTimerMode
+        showMenuBarTimer = try c.decodeIfPresent(Bool.self, forKey: .showMenuBarTimer) ?? d.showMenuBarTimer
         trackApps = try c.decodeIfPresent(Bool.self, forKey: .trackApps) ?? d.trackApps
         trackWindowTitles = try c.decodeIfPresent(Bool.self, forKey: .trackWindowTitles) ?? d.trackWindowTitles
         trackBrowsers = try c.decodeIfPresent(Bool.self, forKey: .trackBrowsers) ?? d.trackBrowsers

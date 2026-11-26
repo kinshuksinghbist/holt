@@ -37,6 +37,7 @@ final class GlobalHotkeys {
         case startPause = 1
         case takeBreak = 2
         case endSession = 3
+        case togglePanel = 4
     }
 
     private static let signature: OSType = 0x484F_4C54 // 'HOLT'
@@ -51,6 +52,7 @@ final class GlobalHotkeys {
         register(shortcut: settings.startPauseHotkey, id: .startPause)
         register(shortcut: settings.breakHotkey, id: .takeBreak)
         register(shortcut: settings.endHotkey, id: .endSession)
+        register(shortcut: settings.togglePanelHotkey, id: .togglePanel)
     }
 
     private func installHandlerIfNeeded() {
@@ -113,6 +115,8 @@ final class GlobalHotkeys {
             default:
                 model.perform(.endSession)
             }
+        case .togglePanel:
+            model.toggleQuickPanel()
         }
     }
 }

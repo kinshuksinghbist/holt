@@ -33,10 +33,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Diagnostics.log("launched \(Diagnostics.version)")
         Notifier.shared.configure()
         StatusBarController.shared.install(model: AppModel.shared)
+        FloatingPillController.shared.install(model: AppModel.shared)
         AppModel.shared.startMonitoring()
         Task {
             try? await Task.sleep(for: .seconds(3))
-            Diagnostics.logWindows("3s after launch")
+            Diagnostics.logWindows("3s after launch (menuBar=\(AppModel.shared.menuBarVisibility.rawValue), pill=\(AppModel.shared.isFloatingPillShown))")
         }
     }
 

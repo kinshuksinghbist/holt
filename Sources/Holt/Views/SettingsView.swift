@@ -79,6 +79,39 @@ struct SettingsView: View {
                 Toggle("Trackpad haptics on the jelly", isOn: $model.settings.jellyHaptics)
             }
 
+            Section("Menu bar & floating pill") {
+                HStack {
+                    Image(systemName: model.menuBarVisibility == .visible ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .foregroundStyle(model.menuBarVisibility == .visible ? .green : .orange)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Menu bar icon")
+                        Text(menuBarStatusDescription)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Menu Bar Settings…") {
+                        model.openMenuBarSettings()
+                    }
+                    .controlSize(.small)
+                }
+
+                Picker("Floating mini-timer", selection: $model.settings.floatingTimerMode) {
+                    ForEach(FloatingTimerMode.allCases, id: \.self) { mode in
+                        Text(mode.title).tag(mode)
+                    }
+                }
+
+                Toggle("Show countdown text in menu bar", isOn: $model.settings.showMenuBarTimer)
+
+                if model.isFloatingPillShown {
+                    Button("Reset floating pill to top-left") {
+                        FloatingPillController.shared.resetPosition()
+                    }
+                    .font(.caption)
+                }
+            }
+
             Section("Global hotkeys") {
                 Toggle("Enable global shortcuts", isOn: $model.settings.hotkeysEnabled)
                 HotkeyRow(title: "Start / Pause", shortcut: $model.settings.startPauseHotkey)
@@ -87,10 +120,13 @@ struct SettingsView: View {
                     .disabled(!model.settings.hotkeysEnabled)
                 HotkeyRow(title: "End session", shortcut: $model.settings.endHotkey)
                     .disabled(!model.settings.hotkeysEnabled)
+                HotkeyRow(title: "Toggle quick panel", shortcut: $model.settings.togglePanelHotkey)
+                    .disabled(!model.settings.hotkeysEnabled)
                 Button("Reset shortcuts to defaults") {
                     model.settings.startPauseHotkey = .defaultStartPause
                     model.settings.breakHotkey = .defaultTakeBreak
                     model.settings.endHotkey = .defaultEndSession
+                    model.settings.togglePanelHotkey = .defaultTogglePanel
                 }
                 .font(.caption)
             }
@@ -396,6 +432,17 @@ struct SettingsView: View {
                 : "Installed native messaging for: \(installed.joined(separator: ", "))."
         } catch {
             extensionStatus = "Failed: \(error.localizedDescription)"
+        }
+    }
+
+    private var menuBarStatusDescription: String {
+        switch model.menuBarVisibility {
+        case .visible:
+            "Visible in the top-right menu bar."
+        case .hiddenOffScreen:
+            "Hidden by macOS. Enable Holt under System Settings → Menu Bar → Allow in the Menu Bar, or use the floating pill."
+        case .clippedByNotch:
+            "Crowded behind the display notch. Try turning off countdown text in the menu bar or use the floating pill."
         }
     }
 

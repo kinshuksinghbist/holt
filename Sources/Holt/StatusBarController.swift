@@ -13,6 +13,8 @@ final class StatusBarController: NSObject {
     private let popover = NSPopover()
     private weak var model: AppModel?
     private var isObserving = false
+    private var windowObservers: [NSObjectProtocol] = []
+    private var visibilityTask: Task<Void, Never>?
 
     func install(model: AppModel) {
         self.model = model
@@ -42,9 +44,20 @@ final class StatusBarController: NSObject {
 
         updateAppearance()
         observeModel()
+        observeWindowPlacement(for: item)
+        scheduleVisibilityChecks()
 
         let frame = item.button?.window?.frame.integral ?? .zero
         Diagnostics.log("statusItem installed: visible=\(item.isVisible) windowFrame=\(frame)")
+    }
+
+    func refreshAppearance() {
+        updateAppearance()
+        evaluateVisibility(reason: "settings")
+    }
+
+    func togglePopoverFromCommand() {
+        togglePopover(nil)
     }
 
     func closePopover() {
@@ -60,6 +73,81 @@ final class StatusBarController: NSObject {
         } else {
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             popover.contentViewController?.view.window?.makeKey()
+            NSApp.activate()
+        }
+    }
+
+    private func observeWindowPlacement(for item: NSStatusItem) {
+        for observer in windowObservers {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        windowObservers.removeAll()
+
+        let nc = NotificationCenter.default
+        let screenObs = nc.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.evaluateVisibility(reason: "screensChanged")
+            }
+        }
+        windowObservers.append(screenObs)
+
+        if let window = item.button?.window {
+            for name in [NSWindow.didMoveNotification, NSWindow.didResizeNotification, NSWindow.didChangeOcclusionStateNotification] {
+                let obs = nc.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                    Task { @MainActor [weak self] in
+                        self?.evaluateVisibility(reason: "windowLayout")
+                    }
+                }
+                windowObservers.append(obs)
+            }
+        }
+    }
+
+    private func scheduleVisibilityChecks() {
+        visibilityTask?.cancel()
+        visibilityTask = Task { @MainActor [weak self] in
+            // Allow macOS ControlCenter XPC placement to settle before declaring hidden.
+            try? await Task.sleep(for: .milliseconds(700))
+            self?.evaluateVisibility(reason: "startup-0.7s")
+            try? await Task.sleep(for: .seconds(1.5))
+            self?.evaluateVisibility(reason: "startup-2.2s")
+        }
+    }
+
+    private func evaluateVisibility(reason: String) {
+        guard let model else { return }
+        if windowObservers.count <= 1, let item = statusItem, item.button?.window != nil {
+            observeWindowPlacement(for: item)
+        }
+        let rawFrame = statusItem?.button?.window?.frame
+        let frame = rawFrame.map {
+            MenuBarRect(minX: $0.minX, minY: $0.minY, width: $0.width, height: $0.height)
+        }
+        let screens = NSScreen.screens.map { screen in
+            let right = screen.auxiliaryTopRightArea
+            let rightRect: MenuBarRect? = right.width > 0
+                ? MenuBarRect(minX: right.minX, minY: right.minY, width: right.width, height: right.height)
+                : nil
+            return MenuBarScreenMetrics(
+                frame: MenuBarRect(
+                    minX: screen.frame.minX,
+                    minY: screen.frame.minY,
+                    width: screen.frame.width,
+                    height: screen.frame.height
+                ),
+                auxiliaryTopRight: rightRect,
+                menuBarThickness: Double(NSStatusBar.system.thickness)
+            )
+        }
+        let next = MenuBarVisibility.evaluate(
+            statusItemEnabled: statusItem?.isVisible ?? false,
+            windowFrame: frame,
+            screens: screens
+        )
+        if model.menuBarVisibility != next {
+            model.menuBarVisibility = next
+            let loggedFrame = rawFrame?.integral ?? .zero
+            Diagnostics.log("menuBarVisibility -> \(next.rawValue) (\(reason)) frame=\(loggedFrame)")
         }
     }
 
@@ -77,6 +165,7 @@ final class StatusBarController: NSObject {
         withObservationTracking {
             _ = model.menuBarSymbol
             _ = model.menuBarTitle
+            _ = model.settings.showMenuBarTimer
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self else { return }
@@ -94,7 +183,7 @@ final class StatusBarController: NSObject {
         image?.isTemplate = true
         button.image = image
 
-        let title = model.menuBarTitle
+        let title = model.settings.showMenuBarTimer ? model.menuBarTitle : ""
         if title.isEmpty {
             button.attributedTitle = NSAttributedString()
             button.imagePosition = .imageOnly

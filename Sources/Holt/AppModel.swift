@@ -65,6 +65,8 @@ final class AppModel {
     var settings: AppSettings
     var launchAtLogin: Bool
     private(set) var loginItemMessage: String?
+    var menuBarVisibility: MenuBarVisibility = .visible
+    var isFloatingPillShown = false
 
     @ObservationIgnored var windowOpener: OpenWindowAction?
     @ObservationIgnored private let activity: ActivityMonitor
@@ -394,6 +396,27 @@ final class AppModel {
         openWindow(WindowID.main)
     }
 
+    func toggleQuickPanel() {
+        if FloatingPillController.shared.isShown {
+            FloatingPillController.shared.togglePopover()
+        } else if menuBarVisibility == .visible {
+            StatusBarController.shared.togglePopoverFromCommand()
+        } else {
+            FloatingPillController.shared.showAndOpenPopover()
+        }
+    }
+
+    func setFloatingTimerMode(_ mode: FloatingTimerMode) {
+        settings.floatingTimerMode = mode
+        settingsChanged()
+    }
+
+    func openMenuBarSettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.ControlCenter-Settings.extension") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
     func flushTrackingOnQuit() {
         activityTracker.flushNow()
         browserTracker.closeAndFlush()
@@ -521,6 +544,8 @@ final class AppModel {
         if clamped != settings { settings = clamped }
         state.updateConfig(settings.timerConfig)
         GlobalHotkeys.shared.configure(with: settings)
+        StatusBarController.shared.refreshAppearance()
+        FloatingPillController.shared.syncVisibility()
         try? store.saveSetting(settings, key: Keys.dbSettings)
         persist()
     }

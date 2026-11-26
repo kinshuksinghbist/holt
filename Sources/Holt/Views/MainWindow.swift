@@ -26,11 +26,46 @@ struct MainWindowView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                if model.menuBarVisibility != .visible {
+                    HStack(spacing: 12) {
+                        Image(systemName: "menubar.rectangle")
+                            .foregroundStyle(.orange)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(model.menuBarVisibility == .clippedByNotch
+                                ? "Menu bar icon crowded behind display notch"
+                                : "Menu bar icon hidden by macOS")
+                                .font(.callout.weight(.semibold))
+                            Text(model.isFloatingPillShown
+                                ? "No need to hunt next to the clock — use the draggable floating pill (or press \(model.settings.togglePanelHotkey.displayString))."
+                                : "Enable Holt under System Settings → Menu Bar → Allow in the Menu Bar, or show Holt's floating mini-timer instead.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        if model.settings.floatingTimerMode != .always {
+                            Button("Always Use Pill") {
+                                model.setFloatingTimerMode(.always)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                        }
+                        if model.menuBarVisibility == .hiddenOffScreen {
+                            Button("Open Menu Bar Settings") {
+                                model.openMenuBarSettings()
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                    }
+                    .padding(12)
+                    .holtGlass(cornerRadius: 12)
+                }
+
                 if model.settings.showCoachMarks && model.settings.hasCompletedOnboarding {
                     HStack(spacing: 10) {
                         Image(systemName: "sparkles")
                             .foregroundStyle(.orange)
-                        Text("Tip: Look for Holt's icon in your menu bar next to the clock, stretch the jelly to pick any duration, or press ⌃⌥Space anywhere.")
+                        Text("Tip: Click Holt's floating mini-timer anywhere on screen (or its menu bar icon if enabled), stretch the jelly to pick a duration, or press \(model.settings.startPauseHotkey.displayString) anywhere.")
                             .font(.callout)
                             .foregroundStyle(.secondary)
                         Spacer()
@@ -94,6 +129,13 @@ struct MainWindowView: View {
                 }
                 .keyboardShortcut("n", modifiers: .command)
                 .help("Quick add todo (⌘N)")
+
+                Button {
+                    model.toggleQuickPanel()
+                } label: {
+                    Label("Quick Panel", systemImage: "timer")
+                }
+                .help("Open quick panel (\(model.settings.togglePanelHotkey.displayString))")
 
                 Button {
                     model.openPlanYourDay()
