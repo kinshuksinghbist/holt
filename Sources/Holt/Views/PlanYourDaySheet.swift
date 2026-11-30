@@ -48,7 +48,7 @@ struct PlanYourDaySheet: View {
                                     .foregroundStyle(.secondary)
                             }
                             .padding(10)
-                            .holtGlass(cornerRadius: 10)
+                            .holtSurface(cornerRadius: 10)
                         }
                     }
                 }
@@ -78,7 +78,7 @@ struct PlanYourDaySheet: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(task.title)
                         .font(.callout.weight(.medium))
-                    Text("From \(task.day)")
+                    Text("From \(TimeFormat.dayDisplay(task.day))")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -103,6 +103,6 @@ struct PlanYourDaySheet: View {
             .font(.caption)
         }
         .padding(10)
-        .holtGlass(cornerRadius: 12)
+        .holtSurface(cornerRadius: 12)
     }
 }

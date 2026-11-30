@@ -69,47 +69,66 @@ struct StatsView: View {
     }
 
     private func verdictAndSummary(_ r: StatsReport) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "quote.opening")
-                    .foregroundStyle(.tertiary)
-                Text(r.verdict)
-                    .font(.callout.weight(.medium))
-                Spacer()
-                HStack(spacing: 4) {
-                    Text("Score \(r.averageFocusScore)")
-                        .font(.headline.monospacedDigit())
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(Color.orange.opacity(0.18), in: Capsule())
-                        .foregroundStyle(.orange)
-                    Image(systemName: "info.circle")
-                        .foregroundStyle(.secondary)
-                        .help(RollupEngine.scoreFormulaExplanation)
+        let score = max(0, min(100, r.averageFocusScore))
+        let scoreColor: Color = score >= 75 ? .green : (score >= 45 ? .orange : .red)
+
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .center, spacing: 14) {
+                ZStack {
+                    Circle()
+                        .stroke(scoreColor.opacity(0.18), lineWidth: 5)
+                    Circle()
+                        .trim(from: 0, to: CGFloat(score) / 100.0)
+                        .stroke(scoreColor, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                    VStack(spacing: 0) {
+                        Text("\(score)")
+                            .font(.headline.weight(.bold).monospacedDigit())
+                        Text("SCORE")
+                            .font(.system(size: 8, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                    }
                 }
+                .frame(width: 52, height: 52)
+                .help(RollupEngine.scoreFormulaExplanation)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Holt's verdict")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Text(r.verdict)
+                        .font(.callout.weight(.medium))
+                }
+                Spacer()
+                Image(systemName: "info.circle")
+                    .foregroundStyle(.tertiary)
+                    .help(RollupEngine.scoreFormulaExplanation)
             }
 
-            HStack(spacing: 12) {
-                StatTile(value: TimeFormat.duration(TimeInterval(r.totalFocusSeconds)), label: "focus", symbol: "flame.fill")
-                StatTile(value: TimeFormat.duration(TimeInterval(r.totalDistractSeconds)), label: "distracted", symbol: "exclamationmark.triangle")
-                StatTile(value: "\(r.sessionsDone)", label: "sessions done", symbol: "checkmark.circle")
-                StatTile(value: "\(r.tasksDone)/\(r.tasksPlanned)", label: "tasks done", symbol: "checklist")
-                StatTile(value: TimeFormat.duration(TimeInterval(r.youtubeEntertainmentSeconds)), label: "YouTube fun", symbol: "play.rectangle")
+            HStack(spacing: 10) {
+                StatTile(value: TimeFormat.duration(TimeInterval(r.totalFocusSeconds)), label: "focus", symbol: "flame.fill", tint: .orange)
+                StatTile(value: TimeFormat.duration(TimeInterval(r.totalDistractSeconds)), label: "distracted", symbol: "exclamationmark.triangle", tint: .red)
+                StatTile(value: "\(r.sessionsDone)", label: "sessions done", symbol: "checkmark.circle.fill", tint: .teal)
+                StatTile(value: "\(r.tasksDone)/\(r.tasksPlanned)", label: "tasks done", symbol: "checklist", tint: .indigo)
+                StatTile(value: TimeFormat.duration(TimeInterval(r.youtubeEntertainmentSeconds)), label: "YouTube fun", symbol: "play.rectangle.fill", tint: .pink)
             }
         }
         .padding(14)
-        .holtGlass(cornerRadius: 16)
+        .holtSurface(cornerRadius: 16)
     }
 
     private struct HeatCell: Identifiable {
         let id: String
-        let weekday: Int
+        let weekdayLabel: String
         let week: Int
         let color: Color
     }
 
+    private let weekdayOrder = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"]
+
     private func heatmapCard(_ r: StatsReport) -> some View {
         let cells = buildHeatmapCells(r.dailyRollups)
+        let tint: Color = heatmapMetric == .distractMinutes ? .red : .orange
 
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -121,19 +140,20 @@ struct StatsView: View {
                     }
                 }
                 .labelsHidden()
-                .frame(width: 140)
+                .frame(width: 145)
             }
 
             if cells.isEmpty {
-                Text("No daily rollups in this range yet.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .frame(height: 150)
+                HoltEmptyState(
+                    symbol: "square.grid.3x3",
+                    title: "No daily rollups in this range yet"
+                )
+                .frame(height: 155)
             } else {
                 Chart(cells) { cell in
                     RectangleMark(
                         x: .value("Week", cell.week),
-                        y: .value("Day", cell.weekday),
+                        y: .value("Day", cell.weekdayLabel),
                         width: .ratio(0.84),
                         height: .ratio(0.84)
                     )
@@ -141,56 +161,87 @@ struct StatsView: View {
                     .foregroundStyle(cell.color)
                 }
                 .chartXAxis(.hidden)
+                .chartYScale(domain: weekdayOrder)
                 .chartYAxis {
-                    AxisMarks(values: [1, 3, 5]) { val in
-                        if let wd = val.as(Int.self) {
-                            AxisValueLabel {
-                                Text(["", "Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"][max(1, min(7, wd))])
-                            }
-                        }
-                    }
+                    AxisMarks(values: ["Su", "Tu", "Th", "Sa"])
                 }
-                .frame(height: 150)
+                .frame(height: 145)
+
+                HStack(spacing: 4) {
+                    Spacer()
+                    Text("Less").font(.caption2).foregroundStyle(.tertiary)
+                    ForEach([0.12, 0.30, 0.55, 0.80, 1.0], id: \.self) { level in
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(level == 0.12 ? Color.secondary.opacity(0.14) : tint.opacity(level))
+                            .frame(width: 10, height: 10)
+                    }
+                    Text("More").font(.caption2).foregroundStyle(.tertiary)
+                }
             }
         }
         .padding(14)
-        .holtGlass(cornerRadius: 16)
+        .holtSurface(cornerRadius: 16)
     }
 
     private func focusClockCard(_ r: StatsReport) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let nonZero = r.hourlyBuckets.filter { $0.focusSeconds > 0 }
+        let peakBucket = r.hourlyBuckets.max { $0.focusSeconds < $1.focusSeconds }
+
+        return VStack(alignment: .leading, spacing: 10) {
             Text("Focus clock (24 h)").font(.headline)
-            let nonZero = r.hourlyBuckets.filter { $0.focusSeconds > 0 }
             if nonZero.isEmpty {
-                Text("No focus hours logged yet.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, minHeight: 150)
+                HoltEmptyState(symbol: "clock", title: "No focus hours logged")
+                    .frame(height: 165)
             } else {
-                Chart(r.hourlyBuckets) { bucket in
-                    SectorMark(
-                        angle: .value("Hour", 1),
-                        innerRadius: .ratio(0.42),
-                        angularInset: 1.5
-                    )
-                    .foregroundStyle(
-                        bucket.focusSeconds > 0
-                            ? Color.orange.opacity(0.25 + 0.75 * min(1.0, Double(bucket.focusSeconds) / 3600.0))
-                            : Color.secondary.opacity(0.1)
-                    )
+                ZStack {
+                    Chart(r.hourlyBuckets) { bucket in
+                        SectorMark(
+                            angle: .value("Hour", 1),
+                            innerRadius: .ratio(0.48),
+                            angularInset: 1.5
+                        )
+                        .foregroundStyle(
+                            bucket.focusSeconds > 0
+                                ? Color.orange.opacity(0.25 + 0.75 * min(1.0, Double(bucket.focusSeconds) / 3600.0))
+                                : Color.secondary.opacity(0.1)
+                        )
+                    }
+                    .frame(width: 148, height: 148)
+
+                    VStack(spacing: 1) {
+                        Text("PEAK")
+                            .font(.system(size: 8, weight: .semibold))
+                            .foregroundStyle(.tertiary)
+                        Text(peakBucket.map { TimeFormat.shortHour($0.hour) } ?? "—")
+                            .font(.callout.weight(.semibold).monospacedDigit())
+                    }
+
+                    VStack {
+                        Text("12a").font(.caption2).foregroundStyle(.tertiary)
+                        Spacer()
+                        Text("12p").font(.caption2).foregroundStyle(.tertiary)
+                    }
+                    .frame(height: 174)
+
+                    HStack {
+                        Text("6p").font(.caption2).foregroundStyle(.tertiary)
+                        Spacer()
+                        Text("6a").font(.caption2).foregroundStyle(.tertiary)
+                    }
+                    .frame(width: 196)
                 }
-                .frame(height: 150)
+                .frame(maxWidth: .infinity, minHeight: 168)
             }
         }
         .padding(14)
-        .holtGlass(cornerRadius: 16)
+        .holtSurface(cornerRadius: 16)
     }
 
     private func ribbonCard(_ r: StatsReport) -> some View {
         let segments = r.ribbonSegments
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("24-hour ribbon (\(r.toDay))").font(.headline)
+                Text("24-hour ribbon (\(TimeFormat.dayDisplay(r.toDay)))").font(.headline)
                 Spacer()
                 HStack(spacing: 10) {
                     legendDot("Work", .orange)
@@ -208,27 +259,29 @@ struct StatsView: View {
             .clipShape(RoundedRectangle(cornerRadius: 6))
 
             HStack {
-                Text("04:00")
+                Text("4a")
                 Spacer()
-                Text("10:00")
+                Text("10a")
                 Spacer()
-                Text("16:00")
+                Text("4p")
                 Spacer()
-                Text("22:00")
+                Text("10p")
                 Spacer()
-                Text("04:00")
+                Text("4a")
             }
             .font(.caption2.monospacedDigit())
             .foregroundStyle(.tertiary)
         }
         .padding(14)
-        .holtGlass(cornerRadius: 16)
+        .holtSurface(cornerRadius: 16)
     }
 
     private func hourlyBarCard(_ r: StatsReport) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Focus & distractions by hour").font(.headline)
             Chart {
+                RuleMark(y: .value("Zero", 0))
+                    .foregroundStyle(Color.primary.opacity(0.15))
                 ForEach(r.hourlyBuckets) { b in
                     BarMark(
                         x: .value("Hour", b.hour),
@@ -243,37 +296,42 @@ struct StatsView: View {
                 }
             }
             .chartXAxis {
-                AxisMarks(values: [0, 4, 8, 12, 16, 20])
+                AxisMarks(values: [0, 4, 8, 12, 16, 20]) { value in
+                    AxisGridLine()
+                    AxisValueLabel {
+                        if let hour = value.as(Int.self) {
+                            Text(TimeFormat.shortHour(hour))
+                        }
+                    }
+                }
             }
-            .frame(height: 160)
+            .frame(height: 165)
         }
         .padding(14)
-        .holtGlass(cornerRadius: 16)
+        .holtSurface(cornerRadius: 16)
     }
 
     private func switchRiverCard(_ r: StatsReport) -> some View {
-        let edges = r.switchEdges
+        let edges = Array(r.switchEdges.sorted { $0.count > $1.count }.prefix(12))
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Switch river (app transitions)").font(.headline)
+                Text("Switch river (top transitions)").font(.headline)
                 Spacer()
                 Text("Most shifted from: \(r.mostShiftedFrom) · to: \(r.mostShiftedTo)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             if edges.isEmpty {
-                Text("No app transitions recorded in this range.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                HoltEmptyState(symbol: "arrow.left.arrow.right", title: "No app transitions recorded in this range")
             } else {
                 Canvas { context, size in
                     drawSwitchRiver(context: &context, size: size, edges: edges)
                 }
-                .frame(height: 190)
+                .frame(height: 200)
             }
         }
         .padding(14)
-        .holtGlass(cornerRadius: 16)
+        .holtSurface(cornerRadius: 16)
     }
 
     private func breakdownsRow(_ r: StatsReport) -> some View {
@@ -306,7 +364,7 @@ struct StatsView: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .holtGlass(cornerRadius: 16)
+        .holtSurface(cornerRadius: 16)
     }
 
     private func creativeSection(_ r: StatsReport) -> some View {
@@ -325,7 +383,7 @@ struct StatsView: View {
                 }
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .holtGlass(cornerRadius: 16)
+                .holtSurface(cornerRadius: 16)
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Mountain log").font(.headline)
@@ -335,7 +393,7 @@ struct StatsView: View {
                 }
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .holtGlass(cornerRadius: 16)
+                .holtSurface(cornerRadius: 16)
             }
 
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 185), spacing: 10)], spacing: 10) {
@@ -361,7 +419,7 @@ struct StatsView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .holtGlass(cornerRadius: 12)
+        .holtSurface(cornerRadius: 12)
     }
 
     private func legendDot(_ label: String, _ color: Color) -> some View {
@@ -372,27 +430,32 @@ struct StatsView: View {
     }
 
     private func buildHeatmapCells(_ rollups: [DailyRollupRecord]) -> [HeatCell] {
-        let cal = Calendar.current
+        var cal = Calendar(identifier: .gregorian)
+        cal.firstWeekday = 1 // Matches `weekdayOrder` starting with Sunday
+        guard let firstKey = rollups.first?.day,
+              let rangeStart = HoltDay.date(fromKey: firstKey, calendar: cal) else {
+            return []
+        }
+
         let values: [Double] = rollups.map { r in
             switch heatmapMetric {
-            case .focusMinutes: return Double(r.focusSec) / 60.0
-            case .sessionsDone: return Double(r.sessionsDone)
-            case .tasksDone: return Double(r.tasksDone)
-            case .focusScore: return Double(r.focusScore)
-            case .distractMinutes: return Double(r.distractSec) / 60.0
+            case .focusMinutes: Double(r.focusSec) / 60.0
+            case .sessionsDone: Double(r.sessionsDone)
+            case .tasksDone: Double(r.tasksDone)
+            case .focusScore: Double(r.focusScore)
+            case .distractMinutes: Double(r.distractSec) / 60.0
             }
         }
         let maxVal = max(1.0, values.max() ?? 1.0)
         let tint: Color = heatmapMetric == .distractMinutes ? .red : .orange
 
-        return zip(rollups.indices, values).map { idx, val in
-            let r = rollups[idx]
-            let d = HoltDay.date(fromKey: r.day, calendar: cal) ?? Date()
-            let wd = cal.component(.weekday, from: d)
-            let week = idx / 7
+        return zip(rollups, values).compactMap { r, val in
+            guard let d = HoltDay.date(fromKey: r.day, calendar: cal) else { return nil }
+            let wdIndex = max(1, min(7, cal.component(.weekday, from: d))) - 1
+            let week = TimeFormat.heatmapWeekIndex(day: d, rangeStart: rangeStart, calendar: cal)
             let intensity = min(1.0, val / maxVal)
-            let color = val <= 0 ? Color.secondary.opacity(0.12) : tint.opacity(0.2 + 0.8 * intensity)
-            return HeatCell(id: r.day, weekday: wd, week: week, color: color)
+            let color = val <= 0 ? Color.secondary.opacity(0.14) : tint.opacity(0.22 + 0.78 * intensity)
+            return HeatCell(id: r.day, weekdayLabel: weekdayOrder[wdIndex], week: week, color: color)
         }
     }
 
@@ -402,7 +465,7 @@ struct StatsView: View {
             customFrom: HoltDay.key(for: customFrom),
             customTo: HoltDay.key(for: customTo)
         )
-        try? model.rollupEngine.recomputeDay(HoltDay.key(for: .now))
+        _ = try? model.rollupEngine.recomputeDay(HoltDay.key(for: .now))
         report = try? model.statsQuery.report(fromDay: bounds.from, toDay: bounds.to, tone: model.toneBand)
     }
 }
@@ -425,34 +488,19 @@ private func drawRibbon(context: inout GraphicsContext, size: CGSize, segments: 
 }
 
 private func drawSwitchRiver(context: inout GraphicsContext, size: CGSize, edges: [SwitchEdge]) {
-    let sources = Array(Set(edges.map(\.fromApp))).sorted()
-    let targets = Array(Set(edges.map(\.toApp))).sorted()
+    let topSources = Array(Set(edges.map(\.fromApp))).sorted().prefix(8)
+    let topTargets = Array(Set(edges.map(\.toApp))).sorted().prefix(8)
+    let sources = Array(topSources)
+    let targets = Array(topTargets)
     guard !sources.isEmpty, !targets.isEmpty else { return }
 
-    let leftX: CGFloat = 120
-    let rightX: CGFloat = size.width - 120
+    let leftX: CGFloat = 136
+    let rightX: CGFloat = size.width - 136
     let maxCount = max(1, edges.map(\.count).max() ?? 1)
 
     func yPos(index: Int, total: Int) -> CGFloat {
         let step = size.height / CGFloat(total + 1)
         return step * CGFloat(index + 1)
-    }
-
-    for (idx, name) in sources.enumerated() {
-        let y = yPos(index: idx, total: sources.count)
-        context.draw(
-            Text(name).font(.caption2).foregroundStyle(.secondary),
-            at: CGPoint(x: 6, y: y),
-            anchor: .leading
-        )
-    }
-    for (idx, name) in targets.enumerated() {
-        let y = yPos(index: idx, total: targets.count)
-        context.draw(
-            Text(name).font(.caption2).foregroundStyle(.secondary),
-            at: CGPoint(x: size.width - 6, y: y),
-            anchor: .trailing
-        )
     }
 
     for edge in edges {
@@ -469,6 +517,25 @@ private func drawSwitchRiver(context: inout GraphicsContext, size: CGSize, edges
             control2: CGPoint(x: midX, y: y1)
         )
         let width = 1.5 + 8.0 * (CGFloat(edge.count) / CGFloat(maxCount))
-        context.stroke(path, with: .color(.orange.opacity(0.38)), style: StrokeStyle(lineWidth: width, lineCap: .round))
+        context.stroke(path, with: .color(.orange.opacity(0.36)), style: StrokeStyle(lineWidth: width, lineCap: .round))
+    }
+
+    for (idx, name) in sources.enumerated() {
+        let y = yPos(index: idx, total: sources.count)
+        let total = edges.filter { $0.fromApp == name }.reduce(0) { $0 + $1.count }
+        context.draw(
+            Text("\(name) (\(total))").font(.caption2.weight(.medium)).foregroundStyle(.primary),
+            at: CGPoint(x: 6, y: y),
+            anchor: .leading
+        )
+    }
+    for (idx, name) in targets.enumerated() {
+        let y = yPos(index: idx, total: targets.count)
+        let total = edges.filter { $0.toApp == name }.reduce(0) { $0 + $1.count }
+        context.draw(
+            Text("(\(total)) \(name)").font(.caption2.weight(.medium)).foregroundStyle(.primary),
+            at: CGPoint(x: size.width - 6, y: y),
+            anchor: .trailing
+        )
     }
 }

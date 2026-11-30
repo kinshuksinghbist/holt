@@ -189,7 +189,7 @@ final class FloatingPillController: NSObject, NSPopoverDelegate {
     }
 
     private func normalizedSize(_ size: CGSize) -> CGSize {
-        CGSize(width: max(ceil(size.width), 88), height: max(ceil(size.height), 32))
+        CGSize(width: max(ceil(size.width), 92), height: max(ceil(size.height), 34))
     }
 
     private func movePanel(from startOrigin: CGPoint, dx: CGFloat, dy: CGFloat) {
@@ -208,7 +208,6 @@ final class FloatingPillController: NSObject, NSPopoverDelegate {
 
     private func defaultOrigin(for size: CGSize) -> CGPoint {
         let visible = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
-        // Top-left below the menu bar — away from the clock and display notch.
         return CGPoint(x: visible.minX + 18, y: visible.maxY - size.height - 10)
     }
 
@@ -253,7 +252,6 @@ final class FloatingPillController: NSObject, NSPopoverDelegate {
                 self.syncVisibility()
                 self.scheduleNextObservation()
                 if self.isShown {
-                    // Wait one runloop tick so SwiftUI recomputes fittingSize for the new label.
                     try? await Task.sleep(for: .milliseconds(20))
                     self.updatePanelSize(preserveTopLeft: true)
                 }
@@ -271,42 +269,66 @@ private struct FloatingPillView: View {
     let resetPosition: @MainActor () -> Void
 
     @State private var dragStart: (mouse: CGPoint, origin: CGPoint)?
+    @State private var isHovering = false
+
+    private var hasActiveSession: Bool {
+        switch model.state.phase {
+        case .running, .paused: true
+        case .idle, .ready: false
+        }
+    }
 
     var body: some View {
+        let tint = model.animationMode.tint
         HStack(spacing: 8) {
-            Image(systemName: model.menuBarSymbol)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(model.animationMode.tint)
+            ZStack {
+                if hasActiveSession {
+                    Circle()
+                        .stroke(tint.opacity(0.22), lineWidth: 2)
+                    Circle()
+                        .trim(from: 0, to: CGFloat(max(0.06, model.remainingFraction)))
+                        .stroke(tint, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                }
+                Image(systemName: model.menuBarSymbol)
+                    .font(.system(size: hasActiveSession ? 9 : 11, weight: .semibold))
+                    .foregroundStyle(tint)
+            }
+            .frame(width: 20, height: 20)
 
             Text(model.menuBarTitle.isEmpty ? "Holt" : model.menuBarTitle)
                 .font(.caption.weight(.semibold).monospacedDigit())
                 .foregroundStyle(.primary)
                 .lineLimit(1)
                 .fixedSize()
+                .contentTransition(.numericText())
 
             Button {
                 model.toggleStartPauseFromHotkey()
             } label: {
                 Image(systemName: quickActionSymbol)
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(model.animationMode.tint)
-                    .frame(width: 20, height: 20)
-                    .background(model.animationMode.tint.opacity(0.16), in: Circle())
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(tint)
+                    .frame(width: 21, height: 21)
+                    .background(tint.opacity(isHovering ? 0.24 : 0.16), in: Circle())
             }
             .buttonStyle(.plain)
             .help(quickActionHelp)
             .accessibilityLabel(quickActionHelp)
         }
-        .padding(.leading, 11)
+        .padding(.leading, 9)
         .padding(.trailing, 7)
         .padding(.vertical, 6)
-        .holtGlass(cornerRadius: 16)
+        .holtGlass(cornerRadius: 17)
         .overlay(
-            RoundedRectangle(cornerRadius: 16)
-                .strokeBorder(model.animationMode.tint.opacity(0.28), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 17)
+                .strokeBorder(tint.opacity(isHovering ? 0.45 : 0.25), lineWidth: 1)
         )
         .fixedSize()
-        .contentShape(RoundedRectangle(cornerRadius: 16))
+        .contentShape(RoundedRectangle(cornerRadius: 17))
+        .onHover { hovering in
+            isHovering = hovering
+        }
         .onTapGesture {
             togglePopover()
         }
@@ -330,8 +352,15 @@ private struct FloatingPillView: View {
             Button("Open Holt Window") { model.showMainWindow() }
             Button("Settings…") { model.openWindow(WindowID.settings) }
             Divider()
+            Picker("Floating Pill", selection: Binding(
+                get: { model.settings.floatingTimerMode },
+                set: { model.setFloatingTimerMode($0) }
+            )) {
+                ForEach(FloatingTimerMode.allCases, id: \.self) { mode in
+                    Text(mode.title).tag(mode)
+                }
+            }
             Button("Move to Top-Left") { resetPosition() }
-            Button("Hide Floating Pill") { model.setFloatingTimerMode(.off) }
         }
         .help("\(model.modeTitle) — Click for quick panel, drag anywhere to move")
     }

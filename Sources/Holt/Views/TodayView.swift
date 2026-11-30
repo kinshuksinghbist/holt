@@ -18,14 +18,29 @@ struct TodayView: View {
     @State private var skipReason = ""
     @State private var editingTask: TaskItem?
     @State private var sessionNoteText = ""
+    @State private var showFinishedTasks = false
+    @State private var hoveredTaskId: Int64?
     @FocusState private var quickAddFocused: Bool
 
+    private let paletteHexes = ["#6366F1", "#F97316", "#14B8A6", "#EC4899", "#EAB308", "#3B82F6"]
+
     var body: some View {
-        HStack(alignment: .top, spacing: 18) {
-            todosColumn
-                .frame(maxWidth: .infinity, alignment: .topLeading)
-            notesAndFeedColumn
-                .frame(width: 340, alignment: .topLeading)
+        VStack(alignment: .leading, spacing: 14) {
+            listFilterBar
+            quickAddCard
+
+            if model.pendingSessionNoteId != nil {
+                sessionNoteBanner
+            }
+
+            tasksSection
+            scratchpadCard
+
+            if !model.sessionNotes.isEmpty {
+                sessionLogCard
+            }
+
+            HoltFeed(lines: model.feed)
         }
         .onChange(of: focusQuickAdd) { _, newValue in
             if newValue {
@@ -46,185 +61,316 @@ struct TodayView: View {
         }
     }
 
-    private var todosColumn: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            // Lists filter bar
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    listChip(id: nil, title: "All", symbol: "tray.2.fill", colorHex: "#64748B")
-                    ForEach(model.lists) { list in
-                        listChip(
-                            id: list.id,
-                            title: list.name,
-                            symbol: list.icon ?? "list.bullet",
-                            colorHex: list.color ?? "#6366F1"
-                        )
-                    }
-                    Button {
-                        showNewList = true
-                    } label: {
-                        Label("New list", systemImage: "plus")
-                            .font(.caption)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+    // MARK: - List Filter Bar
+
+    private var listFilterBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                listChip(
+                    id: nil,
+                    title: "All",
+                    symbol: "tray.2.fill",
+                    colorHex: "#64748B",
+                    count: model.todayTasks.filter { !$0.taskStatus.isTerminal }.count,
+                    useSymbol: true
+                )
+                ForEach(model.lists) { list in
+                    let pendingCount = model.todayTasks.filter { $0.listId == list.id && !$0.taskStatus.isTerminal }.count
+                    listChip(
+                        id: list.id,
+                        title: list.name,
+                        symbol: list.icon ?? "list.bullet",
+                        colorHex: list.color ?? "#6366F1",
+                        count: pendingCount,
+                        useSymbol: false
+                    )
+                }
+                Button {
+                    showNewList = true
+                } label: {
+                    Label("New list", systemImage: "plus")
+                        .font(.caption.weight(.medium))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .background(Color.primary.opacity(0.04), in: Capsule())
+            }
+        }
+    }
+
+    private func listChip(
+        id: Int64?,
+        title: String,
+        symbol: String,
+        colorHex: String,
+        count: Int,
+        useSymbol: Bool
+    ) -> some View {
+        let isSelected = selectedListId == id
+        let chipColor = Color(holtHex: colorHex)
+        return Button {
+            selectedListId = id
+        } label: {
+            HStack(spacing: 6) {
+                if useSymbol {
+                    Image(systemName: symbol)
+                        .font(.caption2)
+                        .foregroundStyle(isSelected ? Color.accentColor : .secondary)
+                } else {
+                    Circle()
+                        .fill(chipColor)
+                        .frame(width: 7, height: 7)
+                }
+                Text(title)
+                    .font(.caption.weight(isSelected ? .semibold : .regular))
+                if count > 0 {
+                    Text("\(count)")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
                 }
             }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(
+                isSelected ? chipColor.opacity(0.16) : Color.primary.opacity(0.05),
+                in: Capsule()
+            )
+            .overlay(
+                Capsule().strokeBorder(isSelected ? chipColor.opacity(0.35) : .clear, lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+    }
 
-            // Quick add bar
-            HStack(spacing: 8) {
+    // MARK: - Spacious Two-Line Quick Add Composer
+
+    private var quickAddCard: some View {
+        let activeListId = quickListId ?? selectedListId ?? model.lists.first?.id ?? Int64(1)
+        let activeList = model.lists.first { $0.id == activeListId }
+
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Image(systemName: "plus.circle.fill")
+                    .font(.title3)
+                    .foregroundStyle(Color.accentColor)
                 TextField("Add a todo for today (⌘N)…", text: $quickTitle)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.plain)
+                    .font(.body)
                     .focused($quickAddFocused)
                     .onSubmit { submitQuickAdd() }
 
-                Picker("", selection: Binding(
-                    get: { quickListId ?? selectedListId ?? model.lists.first?.id ?? Int64(1) },
-                    set: { quickListId = $0 }
-                )) {
-                    ForEach(model.lists) { list in
-                        Text(list.name).tag(list.id ?? Int64(0))
-                    }
-                }
-                .labelsHidden()
-                .frame(width: 105)
-
-                Picker("", selection: $quickPriority) {
-                    Text("Normal").tag(0)
-                    Text("Medium").tag(1)
-                    Text("High").tag(2)
-                }
-                .labelsHidden()
-                .frame(width: 85)
-
-                Picker("", selection: $quickRecurrence) {
-                    ForEach(TaskRecurrence.allCases, id: \.self) { rec in
-                        Text(rec.title).tag(rec)
-                    }
-                }
-                .labelsHidden()
-                .frame(width: 90)
-
                 Button("Add") { submitQuickAdd() }
                     .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
                     .disabled(quickTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
-            .padding(12)
-            .holtGlass(cornerRadius: 14)
 
-            if model.pendingSessionNoteId != nil {
-                HStack(spacing: 8) {
-                    Image(systemName: "note.text")
-                        .foregroundStyle(.secondary)
-                    TextField("Session finished — what did you do?", text: $sessionNoteText)
-                        .textFieldStyle(.roundedBorder)
-                        .onSubmit {
-                            model.submitSessionNote(sessionNoteText)
-                            sessionNoteText = ""
+            HStack(spacing: 8) {
+                Menu {
+                    ForEach(model.lists) { list in
+                        Button {
+                            quickListId = list.id
+                        } label: {
+                            HStack {
+                                Text(list.name)
+                                if list.id == activeListId { Image(systemName: "checkmark") }
+                            }
                         }
-                    Button("Save") {
-                        model.submitSessionNote(sessionNoteText)
-                        sessionNoteText = ""
                     }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-                    Button("Dismiss") {
-                        model.dismissSessionNotePrompt()
-                        sessionNoteText = ""
+                } label: {
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(Color(holtHex: activeList?.color ?? "#6366F1"))
+                            .frame(width: 7, height: 7)
+                        Text(activeList?.name ?? "List")
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 8, weight: .semibold))
+                            .foregroundStyle(.tertiary)
                     }
-                    .buttonStyle(.borderless)
-                    .controlSize(.small)
+                    .font(.caption)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color.primary.opacity(0.05), in: Capsule())
                 }
-                .padding(10)
-                .holtGlass(cornerRadius: 12)
-            }
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
 
-            // Task list
-            if filteredTasks.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "checkmark.circle")
-                        .font(.title2)
-                        .foregroundStyle(.secondary)
-                    Text("No todos here yet.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(28)
-                .holtGlass(cornerRadius: 14)
-            } else {
-                VStack(spacing: 8) {
-                    ForEach(filteredTasks) { task in
-                        taskRow(task)
+                Menu {
+                    Button("Normal") { quickPriority = 0 }
+                    Button("Medium") { quickPriority = 1 }
+                    Button("High") { quickPriority = 2 }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "flag.fill")
+                            .font(.caption2)
+                            .foregroundStyle(quickPriority == 2 ? .red : (quickPriority == 1 ? .orange : .secondary))
+                        Text(quickPriority == 2 ? "High" : (quickPriority == 1 ? "Medium" : "Normal"))
                     }
+                    .font(.caption)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color.primary.opacity(0.05), in: Capsule())
                 }
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+
+                Menu {
+                    ForEach(TaskRecurrence.allCases, id: \.self) { rec in
+                        Button {
+                            quickRecurrence = rec
+                        } label: {
+                            HStack {
+                                Text(rec.title)
+                                if rec == quickRecurrence { Image(systemName: "checkmark") }
+                            }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "repeat")
+                            .font(.caption2)
+                            .foregroundStyle(quickRecurrence == .none ? Color.secondary : Color.accentColor)
+                        Text(quickRecurrence.title)
+                    }
+                    .font(.caption)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color.primary.opacity(0.05), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+
+                Spacer()
+                Text("Press ↩ to save")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
             }
         }
+        .padding(12)
+        .holtSurface(cornerRadius: 14)
     }
 
-    private var notesAndFeedColumn: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("Today's scratchpad").font(.headline)
-                    Spacer()
-                    Text("Auto-saved").font(.caption2).foregroundStyle(.tertiary)
-                }
-                TextEditor(text: Binding(
-                    get: { model.dayNote },
-                    set: { model.saveDayNote($0) }
-                ))
+    // MARK: - Session Note Banner
+
+    private var sessionNoteBanner: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "note.text")
+                .foregroundStyle(.orange)
+            TextField("Session finished — what did you accomplish?", text: $sessionNoteText)
+                .textFieldStyle(.plain)
                 .font(.callout)
-                .scrollContentBackground(.hidden)
-                .frame(minHeight: 150)
-                .padding(8)
-                .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
-            }
-            .padding(14)
-            .holtGlass(cornerRadius: 16)
-
-            if !model.sessionNotes.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Session log").font(.headline)
-                    ForEach(model.sessionNotes.prefix(5)) { note in
-                        Text("• \(note.body)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+                .onSubmit {
+                    model.submitSessionNote(sessionNoteText)
+                    sessionNoteText = ""
                 }
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .holtGlass(cornerRadius: 16)
+            Button("Save note") {
+                model.submitSessionNote(sessionNoteText)
+                sessionNoteText = ""
             }
-
-            HoltFeed(lines: model.feed)
+            .buttonStyle(.borderedProminent)
+            .controlSize(.small)
+            Button {
+                model.dismissSessionNotePrompt()
+                sessionNoteText = ""
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.caption)
+            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(.secondary)
         }
+        .padding(12)
+        .holtSurface(cornerRadius: 12, highlighted: true, tint: .orange)
     }
+
+    // MARK: - Tasks Section (Active vs Finished)
 
     private var filteredTasks: [TaskItem] {
         guard let selectedListId else { return model.todayTasks }
         return model.todayTasks.filter { $0.listId == selectedListId }
     }
 
-    private func listChip(id: Int64?, title: String, symbol: String, colorHex: String) -> some View {
-        let isSelected = selectedListId == id
-        return Button {
-            selectedListId = id
-        } label: {
-            Label(title, systemImage: symbol)
-                .font(.caption.weight(isSelected ? .semibold : .regular))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(isSelected ? Color.accentColor.opacity(0.2) : Color.primary.opacity(0.06), in: Capsule())
+    private var activeTasks: [TaskItem] {
+        filteredTasks.filter { !$0.taskStatus.isTerminal }
+    }
+
+    private var finishedTasks: [TaskItem] {
+        filteredTasks.filter { $0.taskStatus.isTerminal }
+    }
+
+    private var tasksSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if filteredTasks.isEmpty {
+                HoltEmptyState(
+                    symbol: "checklist",
+                    title: "Nothing queued here yet",
+                    subtitle: "Add a todo above or hit ⌘N to get moving."
+                )
+                .holtSurface(cornerRadius: 16)
+            } else {
+                if activeTasks.isEmpty {
+                    HStack(spacing: 10) {
+                        Image(systemName: "checkmark.seal.fill")
+                            .font(.title3)
+                            .foregroundStyle(.green)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("All clear for this list")
+                                .font(.callout.weight(.semibold))
+                            Text("\(finishedTasks.count) finished today.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                    }
+                    .padding(14)
+                    .holtSurface(cornerRadius: 14, highlighted: true, tint: .green)
+                } else {
+                    VStack(spacing: 0) {
+                        ForEach(Array(activeTasks.enumerated()), id: \.element.id) { index, task in
+                            if index > 0 {
+                                Divider().padding(.leading, 40)
+                            }
+                            taskRow(task)
+                        }
+                    }
+                    .holtSurface(cornerRadius: 16)
+                }
+
+                if !finishedTasks.isEmpty {
+                    DisclosureGroup(
+                        isExpanded: Binding(
+                            get: { showFinishedTasks || activeTasks.isEmpty },
+                            set: { showFinishedTasks = $0 }
+                        )
+                    ) {
+                        VStack(spacing: 0) {
+                            ForEach(Array(finishedTasks.enumerated()), id: \.element.id) { index, task in
+                                if index > 0 {
+                                    Divider().padding(.leading, 40)
+                                }
+                                taskRow(task)
+                            }
+                        }
+                        .holtSurface(cornerRadius: 14)
+                        .padding(.top, 6)
+                    } label: {
+                        Text("Finished & skipped (\(finishedTasks.count))")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
         }
-        .buttonStyle(.plain)
     }
 
     private func taskRow(_ task: TaskItem) -> some View {
         let rootId = task.rootId ?? task.id ?? 0
         let meta = model.chainMeta[rootId]
-        let listName = model.lists.first(where: { $0.id == task.listId })?.name
-        let isSelected = model.selectedTask?.id == task.id
+        let list = model.lists.first(where: { $0.id == task.listId })
+        let isSelected = model.selectedTask?.id == task.id && !task.taskStatus.isTerminal
+        let isHovered = hoveredTaskId == task.id
 
         return HStack(alignment: .top, spacing: 10) {
             Button {
@@ -233,9 +379,10 @@ struct TodayView: View {
             } label: {
                 Image(systemName: statusSymbol(task.taskStatus))
                     .foregroundStyle(statusColor(task.taskStatus))
-                    .font(.title3)
+                    .font(.system(size: 18))
             }
             .buttonStyle(.plain)
+            .padding(.top, 1)
             .accessibilityLabel("Toggle done for \(task.title)")
 
             VStack(alignment: .leading, spacing: 4) {
@@ -244,32 +391,36 @@ struct TodayView: View {
                         .font(.callout.weight(.medium))
                         .strikethrough(task.taskStatus == .done || task.taskStatus == .abandoned)
                         .foregroundStyle(task.taskStatus.isTerminal ? .secondary : .primary)
+
                     if task.priority > 0 {
                         Text(task.priority == 2 ? "High" : "Med")
                             .font(.caption2.weight(.semibold))
-                            .padding(.horizontal, 5)
+                            .padding(.horizontal, 6)
                             .padding(.vertical, 1)
-                            .background((task.priority == 2 ? Color.red : Color.orange).opacity(0.18), in: Capsule())
+                            .background((task.priority == 2 ? Color.red : Color.orange).opacity(0.16), in: Capsule())
                             .foregroundStyle(task.priority == 2 ? .red : .orange)
                     }
-                    if task.taskStatus == .doing {
-                        Text("DOING")
-                            .font(.caption2.weight(.bold))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1)
-                            .background(Color.orange.opacity(0.2), in: Capsule())
-                            .foregroundStyle(.orange)
-                    }
-                    if isSelected && !task.taskStatus.isTerminal {
-                        Text("ACTIVE")
+
+                    if isSelected {
+                        Text(task.taskStatus == .doing ? "Focusing" : "Up next")
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.tint)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1)
+                            .background(Color.accentColor.opacity(0.14), in: Capsule())
+                            .foregroundStyle(Color.accentColor)
                     }
                 }
 
                 HStack(spacing: 8) {
-                    if let listName {
-                        Text(listName).font(.caption2).foregroundStyle(.secondary)
+                    if let list {
+                        HStack(spacing: 4) {
+                            Circle()
+                                .fill(Color(holtHex: list.color ?? "#6366F1"))
+                                .frame(width: 6, height: 6)
+                            Text(list.name)
+                        }
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
                     }
                     if let meta, meta.daysCarried > 0 {
                         Text("carried \(meta.daysCarried)d")
@@ -282,7 +433,7 @@ struct TodayView: View {
                             .foregroundStyle(.red)
                     }
                     if let meta, meta.focusSeconds > 0 {
-                        Text(TimeFormat.duration(TimeInterval(meta.focusSeconds)))
+                        Label(TimeFormat.duration(TimeInterval(meta.focusSeconds)), systemImage: "clock")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
@@ -292,7 +443,7 @@ struct TodayView: View {
                             .foregroundStyle(.secondary)
                     }
                     if let reason = task.skipReason, !reason.isEmpty {
-                        Text("(\(reason))")
+                        Text("— \(reason)")
                             .font(.caption2)
                             .foregroundStyle(.tertiary)
                     }
@@ -301,15 +452,17 @@ struct TodayView: View {
 
             Spacer()
 
-            HStack(spacing: 4) {
-                if !task.taskStatus.isTerminal {
-                    Button(task.taskStatus == .doing ? "Focus" : "Do") {
-                        if let id = task.id {
-                            model.setTaskStatus(taskId: id, status: .doing)
+            HStack(spacing: 6) {
+                if !task.taskStatus.isTerminal && (isHovered || isSelected) {
+                    if task.taskStatus != .doing {
+                        Button("Do now") {
+                            if let id = task.id {
+                                model.setTaskStatus(taskId: id, status: .doing)
+                            }
                         }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.mini)
 
                     Button("Skip") {
                         skipReason = ""
@@ -321,9 +474,18 @@ struct TodayView: View {
 
                 Menu {
                     Button("Edit…") { editingTask = task }
+                    if !task.taskStatus.isTerminal {
+                        Button("Target for Next Session") { model.selectedTaskId = task.id }
+                    }
                     if task.taskStatus != .todo {
                         Button("Mark Todo") {
                             if let id = task.id { model.setTaskStatus(taskId: id, status: .todo) }
+                        }
+                    }
+                    if !task.taskStatus.isTerminal {
+                        Button("Skip…") {
+                            skipReason = ""
+                            skipTarget = task
                         }
                     }
                     if task.taskStatus != .abandoned {
@@ -336,22 +498,92 @@ struct TodayView: View {
                         if let id = task.id { model.deleteTask(id: id) }
                     }
                 } label: {
-                    Image(systemName: "ellipsis.circle")
+                    Image(systemName: "ellipsis")
                         .foregroundStyle(.secondary)
+                        .frame(width: 22, height: 22)
                 }
                 .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
                 .frame(width: 24)
             }
         }
-        .padding(10)
-        .holtGlass(cornerRadius: 12)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(isSelected ? Color.accentColor.opacity(0.05) : (isHovered ? Color.primary.opacity(0.025) : .clear))
         .contentShape(Rectangle())
+        .onHover { hovering in
+            if hovering {
+                hoveredTaskId = task.id
+            } else if hoveredTaskId == task.id {
+                hoveredTaskId = nil
+            }
+        }
         .onTapGesture {
             if !task.taskStatus.isTerminal {
                 model.selectedTaskId = task.id
             }
         }
     }
+
+    // MARK: - Scratchpad & Session Log
+
+    private var scratchpadCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                HoltSectionTitle(title: "Today's scratchpad")
+                Spacer()
+                Text("Auto-saved")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            }
+
+            ZStack(alignment: .topLeading) {
+                if model.dayNote.isEmpty {
+                    Text("Jot today's priorities, blockers, or context for Holt…")
+                        .font(.callout)
+                        .foregroundStyle(.tertiary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
+                        .allowsHitTesting(false)
+                }
+                TextEditor(text: Binding(
+                    get: { model.dayNote },
+                    set: { model.saveDayNote($0) }
+                ))
+                .font(.callout)
+                .scrollContentBackground(.hidden)
+                .frame(minHeight: 110)
+                .padding(6)
+            }
+            .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 10))
+        }
+        .padding(14)
+        .holtSurface(cornerRadius: 16)
+    }
+
+    private var sessionLogCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Session log").font(.headline)
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(model.sessionNotes.prefix(6)) { note in
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Text(Date(timeIntervalSince1970: TimeInterval(note.createdAt)), style: .time)
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.tertiary)
+                            .frame(width: 52, alignment: .leading)
+                        Text(note.body)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .holtSurface(cornerRadius: 16)
+    }
+
+    // MARK: - Helpers & Sheets
 
     private func submitQuickAdd() {
         let trimmed = quickTitle.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -369,7 +601,7 @@ struct TodayView: View {
     }
 
     private func skipSheet(for task: TaskItem) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
             Text("Skip '\(task.title)'")
                 .font(.headline)
             TextField("Why are you skipping it? (Holt remembers)", text: $skipReason)
@@ -391,10 +623,26 @@ struct TodayView: View {
     }
 
     private var newListPopover: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             Text("New list").font(.headline)
             TextField("List name", text: $newListName)
                 .textFieldStyle(.roundedBorder)
+            HStack(spacing: 8) {
+                ForEach(paletteHexes, id: \.self) { hex in
+                    Button {
+                        newListColor = hex
+                    } label: {
+                        Circle()
+                            .fill(Color(holtHex: hex))
+                            .frame(width: 18, height: 18)
+                            .overlay(
+                                Circle()
+                                    .strokeBorder(.white, lineWidth: newListColor == hex ? 2 : 0)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
             Picker("Icon", selection: $newListIcon) {
                 Label("Folder", systemImage: "folder.fill").tag("folder.fill")
                 Label("Briefcase", systemImage: "briefcase.fill").tag("briefcase.fill")

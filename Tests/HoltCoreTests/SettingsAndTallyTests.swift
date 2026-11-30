@@ -63,6 +63,32 @@ struct AppSettingsTests {
         #expect(HotkeyShortcut.defaultTogglePanel.displayString == "⌃⌥P")
     }
 
+    @Test func timeFormatHelpersFormatDaysHoursAndHeatmapWeeks() {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "UTC")!
+        cal.firstWeekday = 1 // Sunday
+
+        #expect(TimeFormat.shortHour(0) == "12a")
+        #expect(TimeFormat.shortHour(6) == "6a")
+        #expect(TimeFormat.shortHour(12) == "12p")
+        #expect(TimeFormat.shortHour(18) == "6p")
+
+        let todayLabel = TimeFormat.dayDisplay("2026-11-30", relativeTo: "2026-11-30", calendar: cal)
+        let yesterdayLabel = TimeFormat.dayDisplay("2026-11-29", relativeTo: "2026-11-30", calendar: cal)
+        let earlierLabel = TimeFormat.dayDisplay("2026-11-26", relativeTo: "2026-11-30", calendar: cal)
+        #expect(todayLabel.hasPrefix("Today ·"))
+        #expect(yesterdayLabel.hasPrefix("Yesterday ·"))
+        #expect(!earlierLabel.isEmpty && earlierLabel != "2026-11-26")
+
+        // Wed Nov 25 -> Sun Nov 22 grid start -> Mon Nov 30 is column 1
+        let wed = HoltDay.date(fromKey: "2026-11-25", calendar: cal)!
+        let sat = HoltDay.date(fromKey: "2026-11-28", calendar: cal)!
+        let monNext = HoltDay.date(fromKey: "2026-11-30", calendar: cal)!
+        #expect(TimeFormat.heatmapWeekIndex(day: wed, rangeStart: wed, calendar: cal) == 0)
+        #expect(TimeFormat.heatmapWeekIndex(day: sat, rangeStart: wed, calendar: cal) == 0)
+        #expect(TimeFormat.heatmapWeekIndex(day: monNext, rangeStart: wed, calendar: cal) == 1)
+    }
+
     @Test func menuBarVisibilityDetectsOffScreenAndNotchClipping() {
         let notchedScreen = MenuBarScreenMetrics(
             frame: MenuBarRect(minX: 0, minY: 0, width: 1470, height: 956),

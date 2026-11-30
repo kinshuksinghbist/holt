@@ -363,6 +363,14 @@ final class AppModel {
         pendingMinutes = JellyDial.adjusted(current, bySteps: delta)
     }
 
+    func adjustPendingMinutes(by deltaMinutes: Int) {
+        guard canSetDuration, deltaMinutes != 0 else { return }
+        let current = pendingMinutes ?? settings.minutes(for: upcomingKind)
+        let lower = upcomingKind == .work ? AppSettings.workRange.lowerBound : 1
+        let upper = upcomingKind == .work ? AppSettings.workRange.upperBound : AppSettings.longBreakRange.upperBound
+        pendingMinutes = min(max(current + deltaMinutes, lower), upper)
+    }
+
     func replayOnboardingTour() {
         settings.onboardingStep = 0
         settingsChanged()

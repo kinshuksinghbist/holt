@@ -89,7 +89,7 @@ struct OnboardingView: View {
 
             ToneSlider(model: model)
                 .padding(14)
-                .holtGlass(cornerRadius: 14)
+                .holtSurface(cornerRadius: 14)
 
             HoltQuote(text: sampleLine(for: model.toneBand))
         }
@@ -118,7 +118,7 @@ struct OnboardingView: View {
                 }
             }
             .padding(12)
-            .holtGlass(cornerRadius: 14)
+            .holtSurface(cornerRadius: 14)
         }
         .onChange(of: model.settings) { model.settingsChanged() }
     }
@@ -194,7 +194,7 @@ struct OnboardingView: View {
                 .buttonStyle(.borderedProminent)
             }
             .padding(12)
-            .holtGlass(cornerRadius: 12)
+            .holtSurface(cornerRadius: 12)
 
             Text("Install the Holt Companion .xpi (Firefox) or unpacked Chrome extension from GitHub Releases, then click Install native host.")
                 .font(.caption)
@@ -229,7 +229,7 @@ struct OnboardingView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(10)
-            .holtGlass(cornerRadius: 12)
+            .holtSurface(cornerRadius: 12)
         }
     }
 
@@ -237,7 +237,7 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("6. Startup & Auto-Sessions")
                 .font(.headline)
-            Text("Holt lives in your menu bar. Choose whether he launches at login and whether he starts timers automatically when he spots continuous work.")
+            Text("Holt stays quietly ready via the floating mini-timer or menu bar. Choose whether he launches at login and starts timers automatically when he spots continuous work.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
 
@@ -247,11 +247,11 @@ struct OnboardingView: View {
             Toggle("Start session automatically after 2 min of detected productive work", isOn: $model.settings.autoSessionDetectedWork)
                 .onChange(of: model.settings) { model.settingsChanged() }
 
-            Toggle("Show helpful coach-marks on the menu bar & panel", isOn: $model.settings.showCoachMarks)
+            Toggle("Show helpful coach-marks", isOn: $model.settings.showCoachMarks)
                 .onChange(of: model.settings) { model.settingsChanged() }
         }
         .padding(14)
-        .holtGlass(cornerRadius: 14)
+        .holtSurface(cornerRadius: 14)
     }
 
     private var stepFirstSession: some View {
@@ -264,13 +264,13 @@ struct OnboardingView: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 Label("Floating pill (auto-enabled if menu bar is hidden) or menu bar icon", systemImage: "scope")
-                Label("Stretch the jelly to pick any session length", systemImage: "hand.draw")
+                Label("Stretch or scroll the jelly to pick any session length", systemImage: "hand.draw")
                 Label("Holt remembers tasks, skips, and distractions locally", systemImage: "lock.shield")
             }
             .font(.callout)
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .holtGlass(cornerRadius: 14)
+            .holtSurface(cornerRadius: 14)
         }
     }
 

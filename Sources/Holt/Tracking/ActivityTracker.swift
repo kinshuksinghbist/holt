@@ -151,7 +151,7 @@ final class ActivityTracker {
         guard err == .success, let window = focusedWindow, CFGetTypeID(window) == AXUIElementGetTypeID() else {
             return nil
         }
-        let axWindow = unsafeBitCast(window, to: AXUIElement.self)
+        let axWindow = unsafeDowncast(window, to: AXUIElement.self)
         var titleValue: CFTypeRef?
         let titleErr = AXUIElementCopyAttributeValue(axWindow, kAXTitleAttribute as CFString, &titleValue)
         guard titleErr == .success, let title = titleValue as? String else {

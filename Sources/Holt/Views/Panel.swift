@@ -2,7 +2,8 @@ import AppKit
 import HoltCore
 import SwiftUI
 
-/// The menu bar panel: today, timer hero, current task picker, quick add, tone and Holt's latest line.
+/// Menu bar / floating pill popover panel: today's snapshot, compact hero, active task,
+/// quick todo capture, tone adjustment, and Holt's latest line.
 struct PanelView: View {
     let model: AppModel
     var closePanel: (@MainActor () -> Void)? = nil
@@ -12,9 +13,13 @@ struct PanelView: View {
     var body: some View {
         VStack(spacing: 10) {
             header
+
             if model.settings.showCoachMarks && model.settings.hasCompletedOnboarding {
-                HStack(spacing: 6) {
-                    Text("Tip: Stretch the jelly to set any length, or press ⌃⌥Space anywhere.")
+                HStack(spacing: 8) {
+                    Image(systemName: "sparkles")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                    Text("Stretch or scroll the jelly to set minutes, or press \(model.settings.startPauseHotkey.displayString).")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                     Spacer()
@@ -22,29 +27,51 @@ struct PanelView: View {
                         .buttonStyle(.borderless)
                         .font(.caption2)
                 }
-                .padding(8)
-                .holtGlass(cornerRadius: 8)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .holtSurface(cornerRadius: 10)
             }
+
             TimerHero(model: model, compact: true)
+
             taskPickerRow
+
             if model.pendingSessionNoteId != nil {
                 sessionNoteBanner
             }
+
             quickAddRow
-            ToneSlider(model: model)
+
+            ToneSlider(model: model, compact: true)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .holtSurface(cornerRadius: 12)
+
             if let line = model.lastLine {
                 HoltQuote(text: line)
             }
+
             footer
         }
         .padding(14)
-        .frame(width: 350)
+        .frame(width: 348)
     }
 
     private var header: some View {
-        HStack(alignment: .center) {
+        HStack(alignment: .center, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Holt").font(.headline)
+                HStack(spacing: 6) {
+                    Text("Holt")
+                        .font(.headline)
+                    if model.isQuietSnoozed {
+                        Text("QUIET 1H")
+                            .font(.system(size: 9, weight: .bold))
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(Color.indigo.opacity(0.18), in: Capsule())
+                            .foregroundStyle(.indigo)
+                    }
+                }
                 Text(model.todaySummaryText)
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -53,7 +80,8 @@ struct PanelView: View {
             Spacer()
             IconButton(
                 symbol: model.isQuietSnoozed ? "moon.zzz.fill" : "moon.zzz",
-                help: model.isQuietSnoozed ? "End quiet hour" : "Holt, quiet for 1 h"
+                help: model.isQuietSnoozed ? "End quiet hour" : "Holt, quiet for 1 h",
+                tint: model.isQuietSnoozed ? .indigo : .primary
             ) {
                 model.toggleSnoozeAllOneHour()
             }
@@ -64,8 +92,8 @@ struct PanelView: View {
 
     private var taskPickerRow: some View {
         HStack(spacing: 8) {
-            Image(systemName: "checklist")
-                .foregroundStyle(.secondary)
+            Image(systemName: "target")
+                .foregroundStyle(model.selectedTask == nil ? Color.secondary : model.animationMode.tint)
                 .font(.caption)
             Menu {
                 Button("No task") { model.selectedTaskId = nil }
@@ -93,11 +121,12 @@ struct PanelView: View {
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 5)
-                .holtGlass(cornerRadius: 8)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 6)
+                .holtSurface(cornerRadius: 9, highlighted: model.selectedTask != nil, tint: model.animationMode.tint)
             }
             .buttonStyle(.plain)
+            .menuIndicator(.hidden)
             .accessibilityLabel("Current task")
         }
     }
@@ -105,40 +134,45 @@ struct PanelView: View {
     private var sessionNoteBanner: some View {
         HStack(spacing: 6) {
             TextField("What did you get done?", text: $sessionNoteText)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.plain)
                 .font(.caption)
                 .onSubmit { submitNote() }
             Button("Save") { submitNote() }
                 .buttonStyle(.borderedProminent)
-                .controlSize(.small)
+                .controlSize(.mini)
             Button {
                 model.dismissSessionNotePrompt()
                 sessionNoteText = ""
             } label: {
                 Image(systemName: "xmark")
+                    .font(.caption2)
             }
             .buttonStyle(.borderless)
-            .controlSize(.small)
+            .foregroundStyle(.secondary)
         }
-        .padding(8)
-        .holtGlass(cornerRadius: 10)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .holtSurface(cornerRadius: 10, highlighted: true, tint: .orange)
     }
 
     private var quickAddRow: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
+            Image(systemName: "plus")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
             TextField("Quick add todo…", text: $quickTitle)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.plain)
                 .font(.caption)
                 .onSubmit { addQuick() }
-            Button {
-                addQuick()
-            } label: {
-                Image(systemName: "plus.circle.fill")
+            if !quickTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Button("Add") { addQuick() }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.mini)
             }
-            .buttonStyle(.borderless)
-            .disabled(quickTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            .help("Add todo")
         }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .holtSurface(cornerRadius: 10)
     }
 
     private var footer: some View {
@@ -151,6 +185,7 @@ struct PanelView: View {
             Button("Quit") { NSApp.terminate(nil) }
                 .buttonStyle(.borderless)
                 .font(.caption)
+                .foregroundStyle(.secondary)
                 .keyboardShortcut("q")
         }
     }
