@@ -124,10 +124,12 @@ final class StatusBarController: NSObject {
             MenuBarRect(minX: $0.minX, minY: $0.minY, width: $0.width, height: $0.height)
         }
         let screens = NSScreen.screens.map { screen in
-            let right = screen.auxiliaryTopRightArea
-            let rightRect: MenuBarRect? = right.width > 0
-                ? MenuBarRect(minX: right.minX, minY: right.minY, width: right.width, height: right.height)
-                : nil
+            let rightRect: MenuBarRect?
+            if let right = screen.auxiliaryTopRightArea, right.width > 0 {
+                rightRect = MenuBarRect(minX: right.minX, minY: right.minY, width: right.width, height: right.height)
+            } else {
+                rightRect = nil
+            }
             return MenuBarScreenMetrics(
                 frame: MenuBarRect(
                     minX: screen.frame.minX,
